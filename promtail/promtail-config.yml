@@ -1,0 +1,55 @@
+# ============================================
+# PROMTAIL KONFIGURATSIYASI
+# ============================================
+# Promtail - bu "log yig'uvchi" (log collector)
+# U log fayllarni o'qiydi va Lokiga yuboradi
+# O'ylab ko'ring: Promtail = pochtalyon, Loki = pochta qutisi
+# ============================================
+
+server:
+  http_listen_port: 9080    # Promtail o'z statusini ko'rsatadigan port
+  grpc_listen_port: 0
+
+# Promtail qayerga pozitsiyasini saqlaydi
+# (qaysi loglarni allaqachon o'qiganini eslab qoladi)
+positions:
+  filename: /tmp/positions.yaml
+
+# Loglarni qayerga yuborish - LOKI ga
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+# Qaysi fayllardan loglarni o'qish
+scrape_configs:
+  # PHP ilova loglari
+  - job_name: php-app
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: php-app              # Grafanada filtrlash uchun
+          app: my-php-app           # Ilova nomi
+          environment: development  # Muhit (dev/staging/prod)
+          __path__: /var/log/app/app.log   # Log fayl manzili
+
+    # JSON loglarni parse qilish
+    pipeline_stages:
+      # 1-qadam: JSON ni ajratish
+      - json:
+          expressions:
+            level: level          # "level" maydonini olish
+            message: message      # "message" maydonini olish
+            timestamp: timestamp  # "timestamp" maydonini olish
+
+      # 2-qadam: Labellar qo'shish (Grafanada filtrlash uchun)
+      - labels:
+          level:                  # level ni label sifatida qo'shish
+
+      # 3-qadam: Vaqtni to'g'ri o'qish
+      - timestamp:
+          source: timestamp
+          format: RFC3339
+
+      # 4-qadam: Log xabarini o'rnatish
+      - output:
+          source: message

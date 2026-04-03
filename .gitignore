@@ -1,0 +1,15 @@
+# Docker volumes data
+grafana-data/
+loki-data/
+
+# Logs
+logs/
+*.log
+
+# Environment
+.env
+*.env.local
+
+# OS files
+.DS_Store
+Thumbs.db

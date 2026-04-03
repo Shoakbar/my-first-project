@@ -1,0 +1,20 @@
+# ============================================
+# GRAFANA DATASOURCE KONFIGURATSIYASI
+# ============================================
+# Bu fayl Grafanaga "ma'lumot manbayi" ni ko'rsatadi
+# Ya'ni Grafana loglarni qayerdan olishini biladi
+# ============================================
+
+apiVersion: 1
+
+datasources:
+  # Loki - log ma'lumotlari uchun
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100        # Docker network ichida Loki manzili
+    isDefault: true               # Standart datasource
+    editable: true
+    jsonData:
+      maxLines: 1000              # Bir so'rovda max 1000 qator
+      timeout: 60                 # 60 soniya timeout

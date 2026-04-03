@@ -1,0 +1,125 @@
+# ============================================
+# DOCKER COMPOSE - BARCHA SERVISLAR
+# ============================================
+# Bu fayl barcha servislarni bir komanda bilan ishga tushiradi:
+#   docker compose up -d
+#
+# Servislar:
+#   1. php-app   - PHP ilova (log generatsiya qiladi)
+#   2. promtail  - Log yig'uvchi (loglarni o'qib Lokiga yuboradi)
+#   3. loki      - Log saqlash (loglarni indekslaydi va saqlaydi)
+#   4. grafana   - Vizualizatsiya (loglarni ko'rsatadi + alert)
+# ============================================
+
+services:
+  # ========================================
+  # 1. PHP ILOVA
+  # ========================================
+  # Bu bizning asosiy ilovamiz
+  # U har bir so'rovda /var/log/app/app.log ga log yozadi
+  # ========================================
+  php-app:
+    build:
+      context: ./php-app
+      dockerfile: Dockerfile
+    container_name: php-app
+    ports:
+      - "8080:80"              # localhost:8080 da ochiladi
+    volumes:
+      - app-logs:/var/log/app  # Loglar volume da saqlanadi
+    networks:
+      - monitoring
+    restart: unless-stopped
+
+  # ========================================
+  # 2. LOKI - Log saqlash tizimi
+  # ========================================
+  # Promtaildan loglarni qabul qiladi va saqlaydi
+  # Grafana bu yerdan loglarni so'raydi
+  # ========================================
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: loki
+    ports:
+      - "3100:3100"            # Loki API porti
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml   # Konfiguratsiya
+      - loki-data:/tmp/loki    # Ma'lumotlar saqlash
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - monitoring
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # 3. PROMTAIL - Log yig'uvchi
+  # ========================================
+  # PHP ilovaning log faylini o'qiydi
+  # va Lokiga yuboradi
+  # "Pochtalyon" vazifasini bajaradi
+  # ========================================
+  promtail:
+    image: grafana/promtail:3.4.2
+    container_name: promtail
+    volumes:
+      - ./promtail/promtail-config.yml:/etc/promtail/config.yml  # Konfiguratsiya
+      - app-logs:/var/log/app:ro  # PHP loglarni o'qish (faqat o'qish - ro)
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - monitoring
+    depends_on:
+      loki:
+        condition: service_healthy   # Loki tayyor bo'lgandan keyin ishga tushadi
+    restart: unless-stopped
+
+  # ========================================
+  # 4. GRAFANA - Vizualizatsiya
+  # ========================================
+  # Loglarni chiroyli ko'rsatadi
+  # Dashboard va Alertlar bu yerda
+  # Telegram notification ham shu yerdan
+  # ========================================
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: grafana
+    ports:
+      - "3000:3000"            # localhost:3000 da ochiladi
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_UNIFIED_ALERTING_ENABLED=true
+    volumes:
+      - ./grafana/grafana.ini:/etc/grafana/grafana.ini                          # Asosiy config
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources # Datasource
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards   # Dashboard
+      - ./grafana/provisioning/alerting:/etc/grafana/provisioning/alerting       # Alert rules
+      - grafana-data:/var/lib/grafana     # Grafana ma'lumotlari
+    networks:
+      - monitoring
+    depends_on:
+      loki:
+        condition: service_healthy   # Loki tayyor bo'lgandan keyin
+    restart: unless-stopped
+
+# ========================================
+# VOLUMES - Ma'lumotlar saqlash
+# ========================================
+# Docker to'xtaganda ham ma'lumotlar saqlanadi
+volumes:
+  app-logs:        # PHP log fayllar
+    driver: local
+  loki-data:       # Loki indeks va loglar
+    driver: local
+  grafana-data:    # Grafana sozlamalari
+    driver: local
+
+# ========================================
+# NETWORK - Servislar o'rtasidagi tarmoq
+# ========================================
+networks:
+  monitoring:
+    driver: bridge

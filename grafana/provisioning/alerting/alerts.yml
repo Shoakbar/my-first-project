@@ -1,0 +1,148 @@
+# ============================================
+# GRAFANA ALERTING KONFIGURATSIYASI
+# ============================================
+# Bu fayl alert qoidalarini belgilaydi
+# Masalan: "5 daqiqada 5 tadan ko'p xato bo'lsa - Telegramga xabar yubor"
+# ============================================
+
+apiVersion: 1
+
+# ========== CONTACT POINTS (Telegram) ==========
+contactPoints:
+  - orgId: 1
+    name: telegram-notifications
+    receivers:
+      - uid: telegram-1
+        type: telegram
+        settings:
+          # ============================================
+          # MUHIM: Bu qiymatlarni o'zingizning ma'lumotlaringiz bilan almashtiring!
+          # ============================================
+          # 1. @BotFather da bot yarating -> /newbot
+          # 2. Bot tokenni oling
+          # 3. Guruh/kanal yarating va botni qo'shing
+          # 4. Chat ID ni oling (pastda README da tushuntirilgan)
+          # ============================================
+          bottoken: "YOUR_TELEGRAM_BOT_TOKEN"    # <-- BU YERNI O'ZGARTIRING!
+          chatid: "YOUR_CHAT_ID"                  # <-- BU YERNI O'ZGARTIRING!
+          message: |
+            🚨 *ALERT: {{ .CommonLabels.alertname }}*
+
+            📊 Status: {{ .Status }}
+            📝 Xabar: {{ .CommonAnnotations.summary }}
+            🔗 Dashboard: {{ .ExternalURL }}
+
+            ⏰ Vaqt: {{ .StartsAt }}
+        disableResolveMessage: false
+
+# ========== NOTIFICATION POLICY ==========
+policies:
+  - orgId: 1
+    receiver: telegram-notifications    # Barcha alertlar Telegramga boradi
+    group_by:
+      - alertname
+    group_wait: 30s          # Alert guruhlanishini 30 soniya kutish
+    group_interval: 5m       # 5 daqiqada bir marta xabar yuborish
+    repeat_interval: 4h      # 4 soatda takror xabar
+
+# ========== ALERT RULES ==========
+groups:
+  - orgId: 1
+    name: PHP Application Alerts
+    folder: PHP Monitoring
+    interval: 1m              # Har 1 daqiqada tekshirish
+    rules:
+      # RULE 1: Ko'p xatolar bo'lsa alert
+      - uid: high-error-rate
+        title: "Yuqori xatolar soni"
+        condition: C
+        data:
+          # A: Loki dan ERROR/CRITICAL loglar sonini olish
+          - refId: A
+            relativeTimeRange:
+              from: 300       # Oxirgi 5 daqiqa
+              to: 0
+            datasourceUid: ""
+            model:
+              expr: "count_over_time({job=\"php-app\", level=~\"ERROR|CRITICAL\"} [5m])"
+              queryType: instant
+              refId: A
+          # B: Natijani raqamga aylantirish
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          # C: 5 dan katta bo'lsa = ALERT
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m                # 1 daqiqa davomida shart bajarilsa alert
+        annotations:
+          summary: "5 daqiqada 5 tadan ko'p ERROR/CRITICAL log aniqlandi!"
+          description: "PHP ilovada xatolar soni oshmoqda. Tekshirish kerak!"
+        labels:
+          severity: critical
+
+      # RULE 2: CRITICAL log kelsa darhol alert
+      - uid: critical-error
+        title: "CRITICAL xato aniqlandi!"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 60        # Oxirgi 1 daqiqa
+              to: 0
+            datasourceUid: ""
+            model:
+              expr: "count_over_time({job=\"php-app\", level=\"CRITICAL\"} [1m])"
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 0
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 0s                # Darhol alert (kutmasdan)
+        annotations:
+          summary: "CRITICAL xato! Server muammosi aniqlandi!"
+          description: "PHP ilovadan CRITICAL darajadagi xato keldi. Zudlik bilan tekshiring!"
+        labels:
+          severity: critical
