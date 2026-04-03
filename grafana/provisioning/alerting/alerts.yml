@@ -23,8 +23,8 @@ contactPoints:
           # 3. Guruh/kanal yarating va botni qo'shing
           # 4. Chat ID ni oling (pastda README da tushuntirilgan)
           # ============================================
-          bottoken: "YOUR_TELEGRAM_BOT_TOKEN"    # <-- BU YERNI O'ZGARTIRING!
-          chatid: "YOUR_CHAT_ID"                  # <-- BU YERNI O'ZGARTIRING!
+          bottoken: "8366945353:AAGQDbY_WSHV0hOpOHbHvMhr8de3bodd2QI"
+          chatid: "-5294697386"
           message: |
             🚨 *ALERT: {{ .CommonLabels.alertname }}*
 
